@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Falling Fruits Grammar Game</title>
+  <meta name="viewport" content="width=700, user-scalable=no">
+  <style>
+    html,body {height:100%;}
+    body { margin:0; padding:0;
+      background:linear-gradient(120deg,#f5d100,#5ae9c4 80%);
+      display:flex;flex-direction:column;align-items:center;
+      font-family: 'Comic Sans MS', 'Arial Rounded MT Bold', Arial, sans-serif;
+    }
+    #bar {margin:12px auto 3px;font-size:1.27em;}
+    #main {
+      background:#fff4;
+      border-radius:20px;
+      box-shadow:0 4px 40px #0005; margin:12px;
+      padding:12px 18px 25px 18px;
+      display:flex;flex-direction:column;align-items:center;
+    }
+    #canvasWrapper {
+      background: #f9f7ee;
+      padding:0;
+      border-radius:25px;
+      box-shadow: 0 1px 18px #0002;
+      margin-bottom:18px;
+    }
+    canvas { display: block; background:transparent; border-radius:25px;}
+    #startBtn, #restartBtn {
+      font-size:1.22em;padding:14px 35px;
+      background:linear-gradient(120deg,#fff060,#72e7ec 90%);
+      border-radius:30px;border:none;color:#333;font-weight:bold;cursor:pointer;margin:0 8px;letter-spacing:1.5px;
+      box-shadow:0 2px 16px #0002
+    }
+    .instructions {
+      font-size:.99em;max-width:600px;text-align:center;margin:8px 0;
+    }
+    .quiz-modal, .win-modal, .over-modal {
+      display:none; position:fixed;top:0;left:0;width:100vw;height:100vh;background:rgba(0,0,0,.7);z-index:30;justify-content:center;align-items:center;
+    }
+    .quiz-modal.active, .win-modal.active, .over-modal.active {display:flex;}
+    .modalbox {
+      background: #fff; color: #222; border-radius:23px;padding:33px 25px;text-align:center;font-size:1.13em;min-width:260px;max-width:94vw;box-shadow:0 4px 60px #4446;
+    }
+    .quiz-choices button { background: #f4d88c; border-radius:14px;border:none;font-size:1.07em;padding:7px 16px;margin:10px 0;cursor:pointer;font-weight:bold;}
+    .quiz-choices button:hover {background:#9fffbd;}
+    .firework { position: absolute; border-radius:40px; pointer-events:none; animation: fireworks 1s linear forwards; z-index: 99;}
+    @keyframes fireworks {from {transform: scale(0.7); opacity:1;} to {transform: scale(2.2) translateY(90px); opacity:0;}}
+  </style>
+</head>
+<body>
+  <h1>Falling Fruits Grammar Game</h1>
+  <div id="bar">Score: <span id="score">0</span> &nbsp; Lives: <span id="lives">3</span></div>
+  <div id="main">
+    <div id="canvasWrapper">
+      <canvas id="game" width="700" height="400"></canvas>
+    </div>
+    <button id="startBtn">Start Game</button>
+    <button id="restartBtn" style="display:none;">Restart</button>
+    <div class="instructions">
+      Use &larr; &rarr; or mouse to move the basket.<br>
+      Catch falling fruits! After 5,10,15... points — a grammar quiz.<br>
+      Answer right to continue, wrong: -5 points. Reach 50 for a surprise!
+    </div>
+  </div>
+  <div class="quiz-modal" id="quizModal">
+    <div class="modalbox">
+      <div id="quizQ" style="font-weight:bold;font-size:1.18em;"></div>
+      <div class="quiz-choices"></div>
+    </div>
+  </div>
+  <div class="win-modal" id="winModal">
+    <div class="modalbox"><h2>🎉 YOU WIN! 🎉</h2>
+      <div>Congratulations! You reached 50!</div>
+      <button onclick="location.reload()">Restart</button>
+    </div>
+  </div>
+  <div class="over-modal" id="overModal">
+    <div class="modalbox"><h2>Game Over!</h2>Your score: <span id="finalScore"></span>
+      <div><button onclick="location.reload()">Restart</button></div>
+    </div>
+  </div>
+<script>
+// -- Настройки --
+const CANVAS_WIDTH = 700, CANVAS_HEIGHT = 400;
+const FRUIT_IMAGES = [
+  "https://i.postimg.cc/xk0Rw9Hd/apple-svg.png",     // яблоко 
+  "https://i.postimg.cc/PLt4gdZp/banana-svg.png",    // банан
+  "https://i.postimg.cc/068fT9mz/cherries-svg.png",  // вишня
+  "https://i.postimg.cc/Jy1qfRJy/grapes-svg.png",    // виноград
+  "https://i.postimg.cc/Nyg43QT2/kiwi-svg.png",      // киви
+  "https://i.postimg.cc/B8qgrJDF/orange-svg.png",    // апельсин
+  "https://i.postimg.cc/Z9TcGJ3p/peach-svg.png",     // персик
+  "https://i.postimg.cc/McWDCzRj/strawberry-svg.png" // клубника
+];
+const FRUIT_EMOJIS = ["🍎", "🍌", "🍇", "🍊", "🍓", "🍒", "🍑", "🥝"];
+const QUIZ_LIST = [
+  {q: "He ___ in the park every morning.", a1:"runs", a2:"is running", correct:"runs"},
+  {q: "Look! The dog ___ at you!", a1:"barks", a2:"is barking", correct:"is barking"},
+  {q: "She usually ___ tea.", a1:"drinks", a2:"is drinking", correct:"drinks"},
+  {q: "Right now, I ___ my homework.", a1:"do", a2:"am doing", correct:"am doing"},
+  {q: "We ___ TV in the evenings.", a1:"watch", a2:"are watching", correct:"watch"},
+  {q: "Listen! The baby ___.", a1:"is crying", a2:"cries", correct:"is crying"},
+  {q: "My parents ___ pizza.", a1:"love", a2:"are loving", correct:"love"},
+  {q: "Please be quiet, I ___.", a1:"am reading", a2:"read", correct:"am reading"},
+  {q: "The sun ___ in the east.", a1:"is rising", a2:"rises", correct:"rises"},
+  {q: "We ___ in a flat.", a1:"live", a2:"are living", correct:"live"},
+  {q: "Look! She ___ a blue dress.", a1:"is wearing", a2:"wears", correct:"is wearing"},
+  {q: "He ___ lunch at the moment.", a1:"has", a2:"is having", correct:"is having"},
+  {q: "Birds ___ south in winter.", a1:"are flying", a2:"fly", correct:"fly"},
+  {q: "Now he ___ to a song.", a1:"is listening", a2:"listens", correct:"is listening"},
+  {q: "They ___ their grandma every Sunday.", a1:"visit", a2:"are visiting", correct:"visit"},
+  {q: "Right now, the children ___ quietly.", a1:"sit", a2:"are sitting", correct:"are sitting"},
+  {q:"Your phone ___!",a1:"is ringing", a2:"rings",correct: "is ringing"},
+  {q:"My brother ___ his bike every afternoon.",a1:"rides", a2:"is riding",correct: "rides"},
+  {q:"We ___ a party now.",a1:"have", a2:"are having",correct: "are having"},
+  {q:"She ___ fast food every day.",a1:"doesn't eat",a2:"isn't eating",correct:"doesn't eat"},
+];
+const NUM_COLUMNS = 8;
+const FRUIT_WIDTH = 64;
+const COLUMN_WIDTH = CANVAS_WIDTH / NUM_COLUMNS;
+
+const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
+let basket = {x:CANVAS_WIDTH/2-90, y:CANVAS_HEIGHT-54, w:180, h:38},
+    fruits = [], score=0, lives=3, playing=false, paused=false, nextQuiz=5,maxScore=50;
+
+// --- Предзагрузка ваших PNG ---
+const fruitImgArr = [];
+FRUIT_IMAGES.forEach((url, i) => {
+    if(url) {
+        let img = new Image();
+        img.src = url;
+        fruitImgArr[i] = img;
+    } else {
+        fruitImgArr[i] = null;
+    }
+});
+// --- конец предзагрузки ---
+
+function resetGameVars() {
+  fruits = []; score = 0; lives = 3; nextQuiz=5;
+  basket.x = CANVAS_WIDTH/2-basket.w/2;
+  basket.y = CANVAS_HEIGHT-54;
+}
+function drawBasket() {
+  ctx.save();
+  // Корзинка основа (овал)
+  ctx.fillStyle="#c68642";
+  ctx.beginPath();
+  ctx.ellipse(basket.x+basket.w/2, basket.y+basket.h/2+8, basket.w/2, basket.h/2+12, 0, 0, 2*Math.PI);
+  ctx.fill();
+  ctx.lineWidth=3.8;
+  ctx.strokeStyle="#8d5524";
+  ctx.stroke();
+
+  // "Плетение" — горизонтальные дуги
+  ctx.strokeStyle="#ffe0a7";
+  for(let k=0;k<4;k++){
+    ctx.beginPath();
+    ctx.ellipse(basket.x+basket.w/2, basket.y+basket.h/2+8, basket.w/2-8, basket.h/2+7-k*7, 0, 0, Math.PI, false);
+    ctx.stroke();
+  }
+
+  // Вертикальные полоски "плетения"
+  ctx.strokeStyle="#9c6b3b";
+  for(let i=1;i<5;i++){
+    ctx.beginPath();
+    ctx.moveTo(basket.x + i*basket.w/5, basket.y+basket.h+7);
+    ctx.lineTo(basket.x + i*basket.w/5, basket.y+basket.h/2+8);
+    ctx.stroke();
+  }
+
+  // Дужка-ручка (поверху корзины)
+  ctx.beginPath();
+  ctx.lineWidth=8;
+  ctx.strokeStyle="#e5a142";
+  ctx.arc(basket.x+basket.w/2, basket.y+basket.h/2+8, basket.w/2-6, 0.93, Math.PI-0.82, false);
+  ctx.stroke();
+  ctx.lineWidth=2;
+
+  // Окантовка/обод
+  ctx.strokeStyle="#a77e45";
+  ctx.beginPath();
+  ctx.ellipse(basket.x+basket.w/2, basket.y+basket.h/2+8, basket.w/2, basket.h/2+12, 0, 0, 2*Math.PI);
+  ctx.stroke();
+
+  ctx.restore();
+}
+function drawFruits() {
+  for(let f of fruits) {
+    ctx.save();
+    let img = fruitImgArr[f.type];
+    if(img && img.complete && img.naturalWidth > 0) {
+      ctx.drawImage(img, f.x-32, f.y-32, 64,64);
+    } else {
+      ctx.font = "62px Arial";
+      ctx.textAlign="center"; ctx.textBaseline="middle";
+      ctx.fillText(FRUIT_EMOJIS[f.type], f.x, f.y);
+    }
+    ctx.restore();
+  }
+}
+function drawAll() {
+  ctx.clearRect(0,0,CANVAS_WIDTH,CANVAS_HEIGHT);
+  drawBasket(); drawFruits();
+}
+const bar_s = document.getElementById('score'), bar_l = document.getElementById('lives');
+function updateBar() { bar_s.textContent = score; bar_l.textContent = lives; }
+
+function spawnFruit() {
+    let available = [];
+    for(let col=0;col<NUM_COLUMNS;col++) {
+        let x = col * COLUMN_WIDTH + COLUMN_WIDTH/2;
+        let ok = true;
+        for (let f of fruits) {
+            // Не позволяем новому фрукту появиться в столбце, если прежний не достиг 65% поля
+            if (Math.abs(f.x - x) < COLUMN_WIDTH*0.5 && f.y < CANVAS_HEIGHT * 0.65) {
+                ok = false; break;
+            }
+        }
+        if(ok) available.push(col);
+    }
+    if(available.length === 0) return;
+    let col = available[Math.floor(Math.random() * available.length)];
+    let t = Math.floor(Math.random()*FRUIT_EMOJIS.length);
+    fruits.push({
+      x: col * COLUMN_WIDTH + COLUMN_WIDTH/2,
+      y: -40,
+      type: t,
+      f: 0.5 + Math.random()*0.5 // скорость падения
+    });
+}
+
+function loop() {
+  if(!playing) return;
+  if(!paused) {
+    for(let i=fruits.length-1;i>=0;i--) {
+      let f=fruits[i]; f.y+=f.f;
+      // Пойман?
+      if(f.y+32>=basket.y && f.y+32<=basket.y+basket.h
+         && f.x>basket.x && f.x<basket.x+basket.w ) {
+        fruits.splice(i,1); score++; updateBar();
+        if (score>=maxScore) return win();
+        if (score>=nextQuiz) return startQuiz();
+        continue;
+      }
+      // Пропущен?
+      if(f.y-32>CANVAS_HEIGHT) {
+        fruits.splice(i,1);lives--; updateBar();
+        if(lives<=0) return gameOver();
+      }
+    }
+    if(Math.random()<0.09 && fruits.length<8) spawnFruit();
+    drawAll();
+  }
+  requestAnimationFrame(loop);
+}
+function startGame() {
+  resetGameVars();
+  playing=true; paused=false; updateBar();
+  document.getElementById("startBtn").style.display="none";
+  document.getElementById("restartBtn").style.display="";
+  drawAll(); requestAnimationFrame(loop);
+}
+function moveBasketDir(dir) {
+  if(!playing||paused) return;
+  if(dir=="left") basket.x=Math.max(basket.x-28,0);
+  if(dir=="right") basket.x=Math.min(basket.x+28,CANVAS_WIDTH-basket.w);
+  drawAll();
+}
+document.addEventListener("keydown",e=>{
+  if(e.key=="ArrowLeft"||e.key=="a") moveBasketDir("left");
+  if(e.key=="ArrowRight"||e.key=="d") moveBasketDir("right");
+});
+canvas.addEventListener("mousemove",e=>{
+  if(!playing||paused) return;
+  let b=canvas.getBoundingClientRect(); let x = e.clientX-b.left;
+  basket.x = Math.max(0, Math.min(x-basket.w/2, CANVAS_WIDTH-basket.w));
+  drawAll();
+});
+
+// =========== QUIZ =============
+const quizModal = document.getElementById("quizModal");
+const quizQ = document.getElementById("quizQ");
+const quizChoicesDiv = quizModal.querySelector(".quiz-choices");
+function startQuiz() {
+  paused=true;
+  nextQuiz+=5;
+  let q = QUIZ_LIST[Math.floor(Math.random()*QUIZ_LIST.length)];
+  quizQ.textContent=q.q;
+  quizChoicesDiv.innerHTML="";
+  let order = Math.random()>0.5 ? [q.a1,q.a2] : [q.a2,q.a1];
+  order.forEach(ans=>{
+    let btn=document.createElement("button");
+    btn.textContent=ans;
+    btn.onclick=()=>{
+      let correct = (ans==q.correct);
+      btn.style.background=correct?"#bbf7d0":"#ffc8c8";
+      setTimeout(()=>{
+        quizModal.classList.remove("active");
+        if(!correct){score=Math.max(0,score-5);updateBar();}
+        paused=false; loop();
+      }, 900);
+    };
+    quizChoicesDiv.appendChild(btn);
+  });
+  quizModal.classList.add("active");
+}
+function win() {
+  playing=false; paused=true;
+  winModal.classList.add("active");
+  for(let c=0;c<22;c++){
+    let d=document.createElement("div");
+    d.className="firework";
+    d.style.left=(canvas.offsetLeft+Math.random()*CANVAS_WIDTH-12)+"px";
+    d.style.top=(canvas.offsetTop+40+Math.random()*70)+"px";
+    d.style.background= "hsl("+Math.random()*360+",88%,"+(80-Math.random()*30)+"%)";
+    d.style.width=d.style.height=(Math.random()*12+15)+"px";
+    document.body.appendChild(d);
+    setTimeout(()=>{d.remove();}, 900);
+  }
+}
+function gameOver() {
+  playing=false; paused=true;
+  document.getElementById("finalScore").textContent = score;
+  overModal.classList.add("active");
+}
+// === Buttons ===
+document.getElementById("startBtn").onclick = startGame;
+document.getElementById("restartBtn").onclick = startGame;
+// Init
+drawAll();
+</script>
+</body>
+</html>
